@@ -1,0 +1,262 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 40 &&
+             data.preferredLang is string && data.preferredLang in ['ar', 'en'] &&
+             data.gamesPlayed is int && data.gamesPlayed >= 0 && data.gamesPlayed <= 100000 &&
+             data.wins is int && data.wins >= 0 && data.wins <= 100000 &&
+             (!('avatarColor' in data) || (data.avatarColor is string && data.avatarColor.size() <= 16));
+    }
+
+    function isValidSavedDub(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 60 &&
+             data.sceneId is string && data.sceneId.size() >= 1 && data.sceneId.size() <= 64 &&
+             data.sceneTitle is string && data.sceneTitle.size() >= 1 && data.sceneTitle.size() <= 80 &&
+             data.mode is string && data.mode in ['SOLO', 'PARALLEL', 'CHARACTER'] &&
+             data.effectSummary is string && data.effectSummary.size() >= 1 && data.effectSummary.size() <= 60 &&
+             data.durationMs is int && data.durationMs >= 200 && data.durationMs <= 180000 &&
+             data.audioChunks is list && data.audioChunks.size() >= 1 && data.audioChunks.size() <= 6 &&
+             data.audioChunks[0] is string && data.audioChunks[0].size() <= 180000 &&
+             data.lineLabels is list && data.lineLabels.size() == data.audioChunks.size() &&
+             data.lineLabels[0] is string && data.lineLabels[0].size() <= 80 &&
+             data.lineEffects is list && data.lineEffects.size() == data.audioChunks.size() &&
+             data.lineEffects[0] is string && data.lineEffects[0].size() <= 24;
+    }
+
+    function isValidGameRoom(data) {
+      return data.code is string && data.code.size() >= 4 && data.code.size() <= 12 &&
+             data.hostId is string && data.hostId.size() >= 1 && data.hostId.size() <= 128 &&
+             data.mode is string && data.mode in ['PARALLEL', 'CHARACTER'] &&
+             data.sceneId is string && data.sceneId.size() >= 1 && data.sceneId.size() <= 64 &&
+             data.status is string && data.status in ['LOBBY', 'RECORDING', 'SHOWCASE', 'VOTING', 'RESULTS'] &&
+             data.roundSeconds is int && data.roundSeconds >= 30 && data.roundSeconds <= 180 &&
+             data.showcaseIndex is int && data.showcaseIndex >= 0 && data.showcaseIndex <= 8 &&
+             data.winnerUid is string && data.winnerUid.size() <= 128 &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 8 &&
+             data.memberUids[0] is string &&
+             data.memberNames is list && data.memberNames.size() == data.memberUids.size() &&
+             data.memberNames[0] is string &&
+             data.memberRoles is list && data.memberRoles.size() == data.memberUids.size() &&
+             data.memberRoles[0] is int &&
+             data.memberSubmitted is list && data.memberSubmitted.size() == data.memberUids.size() &&
+             data.memberSubmitted[0] is bool;
+    }
+
+    function isValidRoomTake(data) {
+      return data.roomId is string && data.roomId.size() >= 4 && data.roomId.size() <= 12 &&
+             data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 40 &&
+             data.lineIndex is int && data.lineIndex >= 0 && data.lineIndex <= 5 &&
+             data.roleIndex is int && data.roleIndex >= 0 && data.roleIndex <= 3 &&
+             data.effect is string && data.effect in ['NORMAL', 'CHIPMUNK', 'MONSTER', 'ROBOT', 'ECHO', 'PHONE'] &&
+             data.audioB64 is string && data.audioB64.size() >= 1 && data.audioB64.size() <= 180000 &&
+             data.durationMs is int && data.durationMs >= 200 && data.durationMs <= 30000 &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 8 &&
+             data.memberUids[0] is string;
+    }
+
+    function isValidRoomVote(data) {
+      return data.roomId is string && data.roomId.size() >= 4 && data.roomId.size() <= 12 &&
+             data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.targetUid is string && data.targetUid.size() >= 1 && data.targetUid.size() <= 128 &&
+             data.targetUid != data.userId &&
+             data.reaction is string && data.reaction in ['FIRE', 'LAUGH', 'STAR', 'OSCAR'] &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 8 &&
+             data.memberUids[0] is string;
+    }
+
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if isSignedIn() && request.auth.uid == userId;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'preferredLang', 'gamesPlayed', 'wins', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'preferredLang', 'gamesPlayed', 'wins', 'avatarColor', 'createdAt', 'updatedAt']) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'preferredLang', 'gamesPlayed', 'wins', 'avatarColor', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+
+      match /savedDubs/{dubId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(dubId) && request.auth.uid == userId;
+        allow list: if isSignedIn() && request.auth.uid == userId;
+
+        allow create: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(dubId) &&
+                         request.auth.uid == userId &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'title', 'sceneId', 'sceneTitle', 'mode', 'effectSummary', 'durationMs', 'audioChunks', 'lineLabels', 'lineEffects', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'title', 'sceneId', 'sceneTitle', 'mode', 'effectSummary', 'durationMs', 'audioChunks', 'lineLabels', 'lineEffects', 'createdAt', 'updatedAt']) &&
+                         incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         isValidSavedDub(incoming());
+
+        allow update: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(dubId) &&
+                         isValidSavedDub(incoming()) &&
+                         request.auth.uid == userId &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'updatedAt']);
+
+        allow delete: if isSignedIn() && isValidId(userId) && isValidId(dubId) && request.auth.uid == userId;
+      }
+    }
+
+    match /rooms/{roomId} {
+      allow get: if isSignedIn() && isValidId(roomId);
+      allow list: if isSignedIn() && (request.auth.uid in resource.data.memberUids);
+
+      allow create: if isSignedIn() &&
+                       isValidId(roomId) &&
+                       incoming().code == roomId &&
+                       incoming().hostId == request.auth.uid &&
+                       incoming().memberUids.size() == 1 &&
+                       incoming().memberUids[0] == request.auth.uid &&
+                       incoming().status == 'LOBBY' &&
+                       incoming().keys().hasAll(['code', 'hostId', 'mode', 'sceneId', 'status', 'roundSeconds', 'showcaseIndex', 'winnerUid', 'memberUids', 'memberNames', 'memberRoles', 'memberSubmitted', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['code', 'hostId', 'mode', 'sceneId', 'status', 'roundSeconds', 'showcaseIndex', 'winnerUid', 'memberUids', 'memberNames', 'memberRoles', 'memberSubmitted', 'createdAt', 'updatedAt']) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidGameRoom(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(roomId) &&
+                       isValidGameRoom(incoming()) &&
+                       existing().status != 'RESULTS' &&
+                       incoming().hostId == existing().hostId &&
+                       incoming().code == existing().code &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time && (
+                         // Action 1: New player joins lobby
+                         (
+                           existing().status == 'LOBBY' &&
+                           existing().memberUids.size() < 8 &&
+                           !(request.auth.uid in existing().memberUids) &&
+                           (request.auth.uid in incoming().memberUids) &&
+                           incoming().memberUids.hasAll(existing().memberUids) &&
+                           incoming().memberUids.size() == existing().memberUids.size() + 1 &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'memberNames', 'memberRoles', 'memberSubmitted', 'updatedAt'])
+                         ) ||
+                         // Action 2: Host controls game settings, phase transitions, showcase, and winner
+                         (
+                           request.auth.uid == existing().hostId &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['mode', 'sceneId', 'status', 'roundSeconds', 'showcaseIndex', 'winnerUid', 'memberRoles', 'memberSubmitted', 'updatedAt'])
+                         ) ||
+                         // Action 3: Room member updates role selection or submission status
+                         (
+                           (request.auth.uid in existing().memberUids) &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['memberRoles', 'memberSubmitted', 'updatedAt'])
+                         )
+                       );
+
+      allow delete: if isSignedIn() && isValidId(roomId) && existing().hostId == request.auth.uid;
+
+      match /takes/{takeId} {
+        allow get: if isSignedIn() && isValidId(roomId) && isValidId(takeId) && (request.auth.uid in resource.data.memberUids);
+        allow list: if isSignedIn() && (request.auth.uid in resource.data.memberUids);
+
+        allow create: if isSignedIn() &&
+                         isValidId(roomId) &&
+                         isValidId(takeId) &&
+                         incoming().roomId == roomId &&
+                         incoming().userId == request.auth.uid &&
+                         (request.auth.uid in incoming().memberUids) &&
+                         incoming().keys().hasAll(['roomId', 'userId', 'displayName', 'lineIndex', 'roleIndex', 'effect', 'audioB64', 'durationMs', 'memberUids', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['roomId', 'userId', 'displayName', 'lineIndex', 'roleIndex', 'effect', 'audioB64', 'durationMs', 'memberUids', 'createdAt', 'updatedAt']) &&
+                         incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         isValidRoomTake(incoming()) &&
+                         exists(/databases/$(database)/documents/rooms/$(roomId)) &&
+                         (request.auth.uid in get(/databases/$(database)/documents/rooms/$(roomId)).data.memberUids);
+
+        allow update: if isSignedIn() &&
+                         isValidId(roomId) &&
+                         isValidId(takeId) &&
+                         isValidRoomTake(incoming()) &&
+                         existing().userId == request.auth.uid &&
+                         incoming().userId == existing().userId &&
+                         incoming().roomId == existing().roomId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['effect', 'audioB64', 'durationMs', 'roleIndex', 'updatedAt']);
+
+        allow delete: if isSignedIn() && isValidId(roomId) && isValidId(takeId) && existing().userId == request.auth.uid;
+      }
+
+      match /votes/{voterUid} {
+        allow get: if isSignedIn() && isValidId(roomId) && isValidId(voterUid) && (request.auth.uid in resource.data.memberUids);
+        allow list: if isSignedIn() && (request.auth.uid in resource.data.memberUids);
+
+        allow create: if isSignedIn() &&
+                         isValidId(roomId) &&
+                         isValidId(voterUid) &&
+                         voterUid == request.auth.uid &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().roomId == roomId &&
+                         (request.auth.uid in incoming().memberUids) &&
+                         incoming().keys().hasAll(['roomId', 'userId', 'targetUid', 'reaction', 'memberUids', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['roomId', 'userId', 'targetUid', 'reaction', 'memberUids', 'createdAt', 'updatedAt']) &&
+                         incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         isValidRoomVote(incoming()) &&
+                         exists(/databases/$(database)/documents/rooms/$(roomId)) &&
+                         (request.auth.uid in get(/databases/$(database)/documents/rooms/$(roomId)).data.memberUids);
+
+        allow update: if isSignedIn() &&
+                         isValidId(roomId) &&
+                         isValidId(voterUid) &&
+                         isValidRoomVote(incoming()) &&
+                         voterUid == request.auth.uid &&
+                         existing().userId == request.auth.uid &&
+                         incoming().userId == existing().userId &&
+                         incoming().roomId == existing().roomId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['targetUid', 'reaction', 'updatedAt']);
+
+        allow delete: if isSignedIn() && isValidId(roomId) && isValidId(voterUid) && existing().userId == request.auth.uid;
+      }
+    }
+  }
+}

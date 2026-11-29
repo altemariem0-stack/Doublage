@@ -1,0 +1,118 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated Dub Together player profile and party statistics",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "preferredLang": { "type": "string", "enum": ["ar", "en"] },
+        "gamesPlayed": { "type": "integer" },
+        "wins": { "type": "integer" },
+        "avatarColor": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "displayName", "preferredLang", "gamesPlayed", "wins", "createdAt", "updatedAt"]
+    },
+    "SavedDub": {
+      "title": "SavedDub",
+      "description": "User-saved voice-dubbed performance with compressed IMA-ADPCM line audio",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "sceneId": { "type": "string" },
+        "sceneTitle": { "type": "string" },
+        "mode": { "type": "string", "enum": ["SOLO", "PARALLEL", "CHARACTER"] },
+        "effectSummary": { "type": "string" },
+        "durationMs": { "type": "integer" },
+        "audioChunks": { "type": "array" },
+        "lineLabels": { "type": "array" },
+        "lineEffects": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "sceneId", "sceneTitle", "mode", "effectSummary", "durationMs", "audioChunks", "lineLabels", "lineEffects", "createdAt", "updatedAt"]
+    },
+    "GameRoom": {
+      "title": "GameRoom",
+      "description": "Multiplayer Dub Together party lobby and round state",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string" },
+        "hostId": { "type": "string" },
+        "mode": { "type": "string", "enum": ["PARALLEL", "CHARACTER"] },
+        "sceneId": { "type": "string" },
+        "status": { "type": "string", "enum": ["LOBBY", "RECORDING", "SHOWCASE", "VOTING", "RESULTS"] },
+        "roundSeconds": { "type": "integer" },
+        "showcaseIndex": { "type": "integer" },
+        "winnerUid": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "memberNames": { "type": "array" },
+        "memberRoles": { "type": "array" },
+        "memberSubmitted": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "hostId", "mode", "sceneId", "status", "roundSeconds", "showcaseIndex", "winnerUid", "memberUids", "memberNames", "memberRoles", "memberSubmitted", "createdAt", "updatedAt"]
+    },
+    "RoomTake": {
+      "title": "RoomTake",
+      "description": "A player's recorded audio cue line with voice effect inside a multiplayer room",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "string" },
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "lineIndex": { "type": "integer" },
+        "roleIndex": { "type": "integer" },
+        "effect": { "type": "string", "enum": ["NORMAL", "CHIPMUNK", "MONSTER", "ROBOT", "ECHO", "PHONE"] },
+        "audioB64": { "type": "string" },
+        "durationMs": { "type": "integer" },
+        "memberUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roomId", "userId", "displayName", "lineIndex", "roleIndex", "effect", "audioB64", "durationMs", "memberUids", "createdAt", "updatedAt"]
+    },
+    "RoomVote": {
+      "title": "RoomVote",
+      "description": "A player's vote and live reaction in a multiplayer showcase",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "string" },
+        "userId": { "type": "string" },
+        "targetUid": { "type": "string" },
+        "reaction": { "type": "string", "enum": ["FIRE", "LAUGH", "STAR", "OSCAR"] },
+        "memberUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roomId", "userId", "targetUid", "reaction", "memberUids", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Authenticated player profile document"
+    },
+    "/users/{userId}/savedDubs/{dubId}": {
+      "schema": { "$ref": "#/entities/SavedDub" },
+      "description": "User's saved dubbed movie clips"
+    },
+    "/rooms/{roomId}": {
+      "schema": { "$ref": "#/entities/GameRoom" },
+      "description": "Multiplayer Dub Together game room indexed by 6-character code"
+    },
+    "/rooms/{roomId}/takes/{takeId}": {
+      "schema": { "$ref": "#/entities/RoomTake" },
+      "description": "Recorded voice takes for a multiplayer room"
+    },
+    "/rooms/{roomId}/votes/{voterUid}": {
+      "schema": { "$ref": "#/entities/RoomVote" },
+      "description": "Player votes for a multiplayer showcase"
+    }
+  }
+}

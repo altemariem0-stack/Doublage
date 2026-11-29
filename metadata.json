@@ -1,0 +1,6 @@
+{
+  "name": "Dub Together",
+  "description": "Multiplayer voice-dubbing party game with comedic video scenes, real-time voice effects, Parallel & Character modes, and live voting.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
